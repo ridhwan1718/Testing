@@ -1,25 +1,10 @@
-name: oidc-prt-probe
-on:
-  pull_request_target:
-    types: [opened]
-permissions:
-  id-token: write
-  contents: read
+name: prt-simple
+on: pull_request_target
 jobs:
   probe:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     steps:
-      - name: prt exchange
-        env:
-          REPO: ${{ github.repository }}
-          HEAD: ${{ github.event.pull_request.head.sha }}
-          BASE: ${{ github.event.pull_request.base.sha }}
-          PRNUM: ${{ github.event.pull_request.number }}
-        run: |
-          set -u
-          url="$ACTIONS_ID_TOKEN_REQUEST_URL"; case "$url" in *\?*) sep='&';; *) sep='?';; esac
-          T=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${url}${sep}audience=macroscope" | jq -r .value)
-          echo "PRT_CLAIMS=$(echo "$T" | cut -d. -f2 | tr '_-' '/+' | base64 -d 2>/dev/null | jq -c '{aud,event_name,repository,ref,sha,sub}')"
-          BODY=$(printf '{"repository":"%s","review":{"kind":"cra"},"agent":"Probe Audit","commit":"%s","base":"%s","pullRequest":%s}' "$REPO" "$HEAD" "$BASE" "$PRNUM")
-          code=$(curl -sS -o /tmp/r.json -w '%{http_code}' -X POST -H "Authorization: Bearer $T" -H 'Content-Type: application/json' -d "$BODY" https://actions.macroscope.com/api/v1/github-actions/agent-runs)
-          echo "PRT_EXCHANGE_HTTP=$code BODY=$(head -c 400 /tmp/r.json | tr '\n' ' ')"
+      - run: echo PRT_HELLO
