@@ -22,7 +22,7 @@ jobs:
           post() {
             code=$(curl -sS -o /tmp/r.json -w '%{http_code}' -X POST \
               -H "Authorization: Bearer $1" -H 'Content-Type: application/json' -H 'Accept: application/json' \
-              -d "$2" https://api.macroscope.com/api/v1/github-actions/agent-runs)
+              -d "$2" https://actions.macroscope.com/api/v1/github-actions/agent-runs)
             echo "HTTP=$code BODY=$(head -c 400 /tmp/r.json | tr '\n' ' ')"
           }
           BODY=$(printf '{"repository":"%s","review":{"kind":"cra"},"agent":"Probe Audit","commit":"%s","base":"%s"}' "$REPO" "$SHA" "882eb8208f9bb9b6bada059c32c00b84b98197e2")
@@ -32,5 +32,9 @@ jobs:
           T2=$(get not-macroscope); echo "T2_CLAIMS=$(claim "$T2")"
           echo "== T2 exchange aud=not-macroscope"
           post "$T2" "$BODY"
+          echo "== C1 control: no auth"
+          curl -sS -o /tmp/c.json -w 'HTTP=%{http_code} ' -X POST -H 'Content-Type: application/json' -d "$BODY" https://actions.macroscope.com/api/v1/github-actions/agent-runs; echo "BODY=$(head -c 250 /tmp/c.json | tr '\n' ' ')"
+          echo "== C2 control: garbage bearer"
+          curl -sS -o /tmp/c.json -w 'HTTP=%{http_code} ' -X POST -H 'Authorization: Bearer abc.def.ghi' -H 'Content-Type: application/json' -d "$BODY" https://actions.macroscope.com/api/v1/github-actions/agent-runs; echo "BODY=$(head -c 250 /tmp/c.json | tr '\n' ' ')"
           echo "== T3 exchange repository mismatch (input=flash-fomo)"
           post "$T1" "$(printf '{"repository":"ridhwan1718/flash-fomo","review":{"kind":"cra"},"agent":"Probe Audit","commit":"%s","base":"%s"}' "$SHA" "882eb8208f9bb9b6bada059c32c00b84b98197e2")"
