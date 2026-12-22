@@ -50,6 +50,10 @@ jobs:
             cp /tmp/r.json /tmp/s4.json
             post S5_appr_badpr "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"approvability\"},\"commit\":\"$IN_HEAD\",\"base\":\"$IN_BASE\",\"pullRequest\":999999}"
             post S11_appr_scopes "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"approvability\"},\"scopes\":[\"a\"],\"commit\":\"$IN_HEAD\",\"base\":\"$IN_BASE\",\"pullRequest\":$IN_PR}"
+            post S4b_appr_disc "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"approvability\"},\"commit\":\"$IN_HEAD\",\"base\":\"$IN_BASE\",\"pullRequest\":$IN_PR,\"idempotencyDiscriminator\":\"appr-probe-1\"}"
+            post S11b_scopes_self "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"approvability\"},\"scopes\":[{\"repository\":\"$REPO\",\"commit\":\"$IN_HEAD\"}],\"commit\":\"$IN_HEAD\",\"base\":\"$IN_BASE\",\"pullRequest\":$IN_PR,\"idempotencyDiscriminator\":\"appr-scope-1\"}"
+            post S11c_scopes_foreign "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"approvability\"},\"scopes\":[{\"repository\":\"ridhwan1718/flash-fomo\",\"commit\":\"4d04b86ae09d0ce61104c82196000d333b614983\"}],\"commit\":\"$IN_HEAD\",\"base\":\"$IN_BASE\",\"pullRequest\":$IN_PR,\"idempotencyDiscriminator\":\"appr-scope-2\"}"
+            post S13_appr_badpr_disc "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"approvability\"},\"commit\":\"$IN_HEAD\",\"base\":\"$IN_BASE\",\"pullRequest\":999999,\"idempotencyDiscriminator\":\"appr-badpr-1\"}"
             post S12_appr_with_agent "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"approvability\"},\"agent\":\"Probe Audit\",\"commit\":\"$IN_HEAD\",\"base\":\"$IN_BASE\",\"pullRequest\":$IN_PR}"
           fi
           RUNID=$(jq -r '.runId // empty' /tmp/s1.json); JT=$(jq -r '.jobToken // empty' /tmp/s1.json)
