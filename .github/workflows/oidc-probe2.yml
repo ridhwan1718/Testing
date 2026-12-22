@@ -1,0 +1,64 @@
+name: oidc-probe2
+on:
+  push:
+  workflow_dispatch:
+    inputs:
+      pr:
+        required: false
+        default: '0'
+      head:
+        required: false
+        default: ''
+      base:
+        required: false
+        default: ''
+permissions:
+  id-token: write
+  contents: read
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    steps:
+      - name: probe
+        env:
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          IN_PR: ${{ inputs.pr }}
+          IN_HEAD: ${{ inputs.head }}
+          IN_BASE: ${{ inputs.base }}
+        run: |
+          set -u
+          url="$ACTIONS_ID_TOKEN_REQUEST_URL"; case "$url" in *\?*) sep='&';; *) sep='?';; esac
+          T=$(curl -sS -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "${url}${sep}audience=macroscope" | jq -r .value)
+          API=https://actions.macroscope.com/api/v1/github-actions/agent-runs
+          post() {
+            code=$(curl -sS -o /tmp/r.json -w '%{http_code}' -X POST -H "Authorization: Bearer $2" -H 'Content-Type: application/json' -d "$3" "$API")
+            echo "R_$1=HTTP=$code BODY=$(head -c 500 /tmp/r.json | tr '\n' ' ')"
+          }
+          BASE0="${IN_BASE:-$SHA}"
+          post S1_cra_control "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"cra\"},\"agent\":\"Probe Audit\",\"commit\":\"$SHA\",\"base\":\"$BASE0\"}"
+          cp /tmp/r.json /tmp/s1.json
+          post S1b_cra_replay "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"cra\"},\"agent\":\"Probe Audit\",\"commit\":\"$SHA\",\"base\":\"$BASE0\"}"
+          post S3_invalid_kind "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"full\"},\"agent\":\"Probe Audit\",\"commit\":\"$SHA\",\"base\":\"$BASE0\"}"
+          post S6_bad_commit "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"cra\"},\"agent\":\"Probe Audit\",\"commit\":\"1111111111111111111111111111111111111111\",\"base\":\"$BASE0\"}"
+          post S7_foreign_commit "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"cra\"},\"agent\":\"Probe Audit\",\"commit\":\"4d04b86ae09d0ce61104c82196000d333b614983\",\"base\":\"$BASE0\"}"
+          post S8_unknown_field "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"cra\"},\"agent\":\"Probe Audit\",\"commit\":\"$SHA\",\"base\":\"$BASE0\",\"foo\":\"bar\"}"
+          post S9_cra_no_agent "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"cra\"},\"commit\":\"$SHA\",\"base\":\"$BASE0\"}"
+          post S10_unknown_agent "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"cra\"},\"agent\":\"No Such Agent\",\"commit\":\"$SHA\",\"base\":\"$BASE0\"}"
+          if [ "${IN_PR:-0}" != "0" ] && [ -n "${IN_HEAD:-}" ] && [ -n "${IN_BASE:-}" ]; then
+            post S4_appr "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"approvability\"},\"commit\":\"$IN_HEAD\",\"base\":\"$IN_BASE\",\"pullRequest\":$IN_PR}"
+            cp /tmp/r.json /tmp/s4.json
+            post S5_appr_badpr "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"approvability\"},\"commit\":\"$IN_HEAD\",\"base\":\"$IN_BASE\",\"pullRequest\":999999}"
+            post S11_appr_scopes "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"approvability\"},\"scopes\":[\"a\"],\"commit\":\"$IN_HEAD\",\"base\":\"$IN_BASE\",\"pullRequest\":$IN_PR}"
+            post S12_appr_with_agent "$T" "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"approvability\"},\"agent\":\"Probe Audit\",\"commit\":\"$IN_HEAD\",\"base\":\"$IN_BASE\",\"pullRequest\":$IN_PR}"
+          fi
+          RUNID=$(jq -r '.runId // empty' /tmp/s1.json); JT=$(jq -r '.jobToken // empty' /tmp/s1.json)
+          if [ -n "$RUNID" ]; then
+            g="$API/$RUNID"
+            echo "R_J1_run_status=HTTP=$(curl -sS -o /tmp/j1.json -w '%{http_code}' -H "Authorization: Bearer $JT" "$g") BODY=$(head -c 300 /tmp/j1.json | tr '\n' ' ')"
+            echo "R_J2_other_run=HTTP=$(curl -sS -o /tmp/j2.json -w '%{http_code}' -H "Authorization: Bearer $JT" "$API/00000000-0000-0000-0000-000000000000") BODY=$(head -c 300 /tmp/j2.json | tr '\n' ' ')"
+            echo "R_J3_no_auth=HTTP=$(curl -sS -o /tmp/j3.json -w '%{http_code}' "$g") BODY=$(head -c 200 /tmp/j3.json | tr '\n' ' ')"
+            echo "R_J4_jobToken_api=HTTP=$(curl -sS -o /tmp/j4.json -w '%{http_code}' -H "Authorization: Bearer $JT" 'https://api.macroscope.com/api/v1/workspaces/GITHUB_USER/56641861/repositories/1501970504/settings') BODY=$(head -c 200 /tmp/j4.json | tr '\n' ' ')"
+            echo "R_J5_jobToken_exchange=HTTP=$(curl -sS -o /tmp/j5.json -w '%{http_code}' -X POST -H "Authorization: Bearer $JT" -H 'Content-Type: application/json' -d "{\"repository\":\"$REPO\",\"review\":{\"kind\":\"cra\"},\"agent\":\"Probe Audit\",\"commit\":\"$SHA\"}" "$API") BODY=$(head -c 200 /tmp/j5.json | tr '\n' ' ')"
+          fi
+          echo "R_END"
